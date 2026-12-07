@@ -305,15 +305,15 @@ namespace OneDriveDaily
             var arrFolders = _strFolders.Split(',');
             foreach (var item in arrFolders)
             {
-                arrFiles.AddRange(CountFiles(new DirectoryInfo(item.Trim()).GetFileSystemInfos()));
+                arrFiles.AddRange(CountFiles(new DirectoryInfo(item.Trim()).GetFileSystemInfos(), DateTime.Today.AddDays(1)));
             }
 
             m_arrFiles = new ObservableCollection<TestyTest>();
             arrFiles = arrFiles.OrderBy(c => System.IO.Path.GetFileNameWithoutExtension(c.Name), new MyComparer()).ToList();
 
-            var test = arrFiles.GroupBy(x => new { x.Date.Date, x.DateType }).Select(group => new { group.Key, ProductCount = group.Count() }).OrderByDescending(x => x.ProductCount).ToList();//.Select(x => x.Count);
+            //var test = arrFiles.GroupBy(x => new { x.Date.Date, x.DateType }).Select(group => new { group.Key, ProductCount = group.Count() }).OrderByDescending(x => x.ProductCount).ToList();//.Select(x => x.Count);
 
-            var test2 = arrFiles.Where(x => x.Date.Year == 2025 && x.Date.Month == 9 && x.Date.Day == 16 && x.DateType == "Created");
+            //var test2 = arrFiles.Where(x => x.Date.Year == 2025 && x.Date.Month == 9 && x.Date.Day == 16 && x.DateType == "Created");
 
             var nowString = DateTime.Today.ToString("yyyy-M");
 
@@ -440,14 +440,14 @@ namespace OneDriveDaily
 
         Regex rex = new Regex(@"\\\\[0-9]{4}\\\\[0-9]{1,2}");
 
-        private List<TestyTest2> CountFiles(FileSystemInfo[] infos)
+        private List<TestyTest2> CountFiles(FileSystemInfo[] infos, DateTime maximumDate)
         {
             List<TestyTest2> files = new List<TestyTest2>();
             for (int i = 0; i < infos.Length; i++)
             {
                 if (infos[i] is DirectoryInfo)
                 {
-                    files.AddRange(CountFiles(((DirectoryInfo)infos[i]).GetFileSystemInfos()));
+                    files.AddRange(CountFiles(((DirectoryInfo)infos[i]).GetFileSystemInfos(), maximumDate));
                 }
                 else if (infos[i] is FileInfo)
                 {
@@ -462,6 +462,8 @@ namespace OneDriveDaily
                         {
                             startDate = _prevDate.Date.AddDays(1);
                         }
+                        if (endDate > maximumDate)
+                            endDate = maximumDate;
 
                         if (CheckDate(startDate, endDate, dateEdited, (infos[i] as FileInfo).Attributes, false))
                         {
@@ -469,7 +471,7 @@ namespace OneDriveDaily
                         }
                         else if (CheckDate(startDate, endDate, dateCreated, (infos[i] as FileInfo).Attributes, false))
                         {
-                            if(dateEdited < DateTime.Today.AddYears(-5))
+                            if (dateEdited < DateTime.Today.AddYears(-5))
                                 CheckName(ref infos, ref files, dateEdited, i, dateEdited, "Created", true);
                             else
                                 CheckName(ref infos, ref files, dateCreated, i, dateCreated, "Created", false);
@@ -551,7 +553,12 @@ namespace OneDriveDaily
 
         private bool CheckFolder(string folder)
         {
-            if (folder.Contains("Unsorted") && !(folder.Contains("MoveToPhone") || folder.Contains("PhoneFav")))
+            if (folder.Contains("Desktop\\Unsorted") && 
+                !(
+                    folder.Contains("MoveToPhone") || 
+                    folder.Contains("PhoneFav")
+                )
+            )
                 return true;
             return false;
         }
@@ -560,8 +567,9 @@ namespace OneDriveDaily
         {
             DateTime newDateCompare;
             if (checkAccessed)
-                if (dateCompare > _prevDate)
-                    return true;
+                if (dateCompare < endDate)
+                    if (dateCompare > _prevDate)
+                        return true;
 
             if(dateCompare.Month == 2 && dateCompare.Day == 29 && DateTime.DaysInMonth(startDate.Year, 2) != 29)
                 newDateCompare = new DateTime(startDate.Year, dateCompare.Month, 28, dateCompare.Hour, dateCompare.Minute, dateCompare.Second);
@@ -678,22 +686,21 @@ namespace OneDriveDaily
                     m_arrPages = (int)Math.Ceiling(m_arrFiles2.Count / maxAmount);
                     m_totalPages = m_arrFiles2.Count;
 
-                    m_nDeletedCurPage++;
-                    m_nDeletedTotal++;
+                    foreach (var file in item.files)
+                    {
+                        m_nDeletedCurPage++;
+                        m_nDeletedTotal++;
+#if DEBUG
+#else
+                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(file, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+#endif
+                    }
 
                     OnPropertyChanged(nameof(m_arrFiles));
                     OnPropertyChanged(nameof(m_arrPages));
                     OnPropertyChanged(nameof(m_nDeletedCurPage));
                     OnPropertyChanged(nameof(m_nDeletedTotal));
                     OnPropertyChanged(nameof(m_totalPages));
-
-                    foreach (var file in item.files)
-                    {
-#if DEBUG
-#else
-                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(file, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-#endif
-                    }
 
                     item = index < m_arrFiles.Count ? m_arrFiles[index] : m_arrFiles[m_arrFiles.Count - 1];
                     name = item.ImageUri;
@@ -810,7 +817,7 @@ namespace OneDriveDaily
                 {
                     var fileInfo = new FileInfo(item.ImageUri);
 
-                    var fileNameExtra = item.files.Where(x => !(new FileInfo(x)).Name.StartsWith("a")).FirstOrDefault();
+                    var fileNameExtra = item.files.Where(x => !(new FileInfo(x)).Name.StartsWith("a") || x.Contains("PhoneFav")).FirstOrDefault();
 
                     //Will remove date metadata. But program doesn't check that so I don't think it matters so much.
                     //System.Drawing.Image image = System.Drawing.Image.FromFile(item.ImageUri);
@@ -1013,7 +1020,7 @@ namespace OneDriveDaily
 
             foreach (var item in arrFolders)
             {
-                arrFiles.AddRange(CountFiles(new DirectoryInfo(item.Trim()).GetFileSystemInfos()));
+                arrFiles.AddRange(CountFiles(new DirectoryInfo(item.Trim()).GetFileSystemInfos(), DateTime.Today.AddDays(1)));
             }
 
             arrFiles = arrFiles.OrderBy(c => System.IO.Path.GetFileNameWithoutExtension(c.Name), new MyComparer()).ToList();
@@ -1198,6 +1205,70 @@ namespace OneDriveDaily
             OnPropertyChanged(nameof(m_nDeletedCurPage));
             OnPropertyChanged(nameof(m_nDeletedTotal));
             OnPropertyChanged(nameof(m_totalPages));
+        }
+
+        private void TextBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                var number = Int32.Parse(this.Jeff.Text);
+                m_curPage = number;
+                m_curPage0 = number--;
+
+                IsLoading = true;
+                TestyTest item = null;
+                if (m_curPage < m_arrPages)
+                {
+                    m_nDeletedCurPage = 0;                    
+                    if (m_curPage == m_arrPages)
+                        SaveData();
+                    m_arrFiles = new ObservableCollection<TestyTest>();
+                    var counter = 0;
+                    for (int i = m_curPage0 * (int)maxAmount; i < m_arrFiles2.Count; i++)
+                    {
+                        item = null;
+                        try
+                        {
+                            var tempItem = new TestyTest(m_arrFiles2[i], FontWeights.Normal, Regex.Match(m_arrFiles2[i].Name, RegexRed).Success ? _red : _black);
+                            tempItem.count = counter;
+                            //_ = Task.Run(async () => 
+                            //{ 
+                            LoadImage(tempItem);
+                            //OnPropertyChanged(nameof(tempItem)); 
+                            //OnPropertyChanged(nameof(m_arrFiles));
+                            //});
+                            item = tempItem;
+
+                        }
+                        catch { }
+                        if (item != null)
+                            m_arrFiles.Add(item);
+                        counter++;
+
+                        if (m_arrFiles.Count == maxAmount || counter == maxAmount)
+                            break;
+                    }
+                    OnPropertyChanged(nameof(m_arrFiles));
+                    OnPropertyChanged(nameof(m_nDeletedCurPage));
+                    OnPropertyChanged(nameof(m_curPage));
+                    if (m_arrFiles.Count > 0)
+                    {
+                        this.Test.SelectedItem = m_arrFiles[0];
+                        index = 0;
+                        LastIndex = 0;
+                        item = m_arrFiles[index];
+                        item2 = this.m_arrFiles[0].ImageUri;
+                        if (window == null)
+                        {
+                            window = new Window1(item2);
+                        }
+                        window.Update(m_arrFiles[0].ImageUri);
+                        window.Show();
+                        Test.ScrollIntoView(m_arrFiles[0]);
+                    }
+                }
+                IsLoading = false;
+            }
         }
     }
 }
